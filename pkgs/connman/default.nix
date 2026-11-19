@@ -33,5 +33,12 @@ super.connman.overrideAttrs (old: {
       # Custom patch to harmonize WiFi retry mechanism across
       # WPA2/WPA3, will try to upstream.
       ./generic-wifi-retry.patch
+      # This makes the WiFi client "supersticky", disabling bgscan
+      # entirely so that the client sticks with whatever it is
+      # connected with until a reconnect is force.
+      # Temporary experimental version with hard-coded removal of
+      # bgscan from DBUS message. This could instead be made
+      # user-configurable if used in regular PlayOS.
+      ./supersticky.patch
     ];
 })

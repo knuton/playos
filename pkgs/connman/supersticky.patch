@@ -1,0 +1,84 @@
+From f43447b727fdf64a38cef18e9941bd184eb418d3 Mon Sep 17 00:00:00 2001
+From: Johannes Emerich <johannes@dividat.com>
+Date: Thu, 19 Nov 2026 12:33:20 +0100
+Subject: [PATCH 1/2] Decouple BSS expiration age from bgscan
+
+As stated in the comment, because the DEFAULT_BGSCAN can not be
+overridden, and there's no logic to check whether BackgroundScanning is
+even enabled, the original ConnMan code just boils down to setting a
+fixed 5 minute expiration age for BSS in a roundabout way.
+---
+ plugins/wifi.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/plugins/wifi.c b/plugins/wifi.c
+index ed7437f5..42ea4345 100644
+--- a/plugins/wifi.c
++++ b/plugins/wifi.c
+@@ -1569,7 +1569,12 @@ static void interface_create_callback(int result,
+ 	 * interval to avoid the loss of unconnected networks between
+ 	 * two scans.
+ 	 */
+-	bgscan_range_max = strrchr(BGSCAN_DEFAULT, ':');
++	// TODO We could also leave this at BGSCAN_DEFAULT always, or use the value
++	// depending on whether roaming/background scanning is enabled. Note that
++	// ConnMan applies this unconditionally, no matter whether background scanning
++	// is on. In practice, they could hardcode the value 300, similar to what
++	// NetworkManager seems to do.
++	bgscan_range_max = strrchr(AUTOSCAN_EXPONENTIAL, ':');
+ 	if (!bgscan_range_max || strlen(bgscan_range_max) < 1)
+ 		return;
+ 
+-- 
+2.54.0
+
+
+From f212290a7f401d95f8c9cee879f6af5770fe3d31 Mon Sep 17 00:00:00 2001
+From: Johannes Emerich <johannes@dividat.com>
+Date: Thu, 19 Nov 2026 12:35:50 +0100
+Subject: [PATCH 2/2] Experimentally disable bgscan on wifis
+
+While useful in some cases, enabling background scanning for all WiFis
+may do more damage than it brings benefits, contributing both to
+connection disruptions during scanning and useless AP hopping that may
+actively work against band steering efforts or other natural "gradients"
+that try to push the client into a stable AP.
+
+2.4 GHz / edge AP
+\             /  <---- bgscan kicks client uphill -----.
+ \    AP1    /                                         |
+  '---------' \                                        |
+               \  band-steering / stability            |
+                \         gradient                     |
+                 '-.                                   |
+                    \                 \             /  |
+                     '-------------->  \    AP2    /---'
+                                        '---------'
+                                      steered 5 GHz AP
+---
+ plugins/wifi.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/plugins/wifi.c b/plugins/wifi.c
+index 42ea4345..279964b8 100644
+--- a/plugins/wifi.c
++++ b/plugins/wifi.c
+@@ -2235,8 +2235,15 @@ static void ssid_init(GSupplicantSSID *ssid, struct connman_network *network)
+ 	ssid->pin_wps =
+ 		g_strdup(connman_network_get_string(network, "WiFi.PinWPS"));
+ 
++	// TODO Disable setting background scanning on supplicant
++	// We want to keep auto-scanning on, which ConnMan bundles with bgscan under
++	// the same setting. We should probably debundle this for our purposes and
++	// make it be user controllable dynamically or even per WiFi service.
++	// For initial testing, just disable here in code.
++	/*
+ 	if (connman_setting_get_bool("BackgroundScanning"))
+ 		ssid->bgscan = g_strdup(BGSCAN_DEFAULT);
++	*/
+ }
+ 
+ static int network_connect(struct connman_network *network)
+-- 
+2.54.0
+
